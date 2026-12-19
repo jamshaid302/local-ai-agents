@@ -1,0 +1,7 @@
+{
+  "serviceName": "checkout-worker",
+  "port": 4000,
+  "databaseUrl": "postgres://localhost:5432/checkout_db",
+  "redisHost": "127.0.0.1",
+  "redisPort": 6380
+}

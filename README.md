@@ -1,0 +1,79 @@
+# Local AI Agents Lab (`local-ai-agents`)
+
+> **100% Free, 100% Local AI Agents Built from First Principles**  
+> Mastering AI Agent internals—tool execution, security sandboxing, error self-correction, planning, and persistent memory—using **TypeScript, Node.js, and local Ollama** with zero paid APIs or black-box agent frameworks.
+
+---
+
+## 🎯 Learning Philosophy
+
+1. **Zero Paid APIs:** Runs completely offline on local Ollama models (`qwen2.5:3b` / `qwen2.5:7b` / `llama3.2:1b`).
+2. **Real Tools, Not Mock Data:** Every agent interacts with real local resources—filesystems, SQLite databases, and persistent memory stores.
+3. **Master Single Agents Before Multi-Agent Systems:** Build 3 progressively deeper single-agent architectures before advancing to multi-agent orchestration (**Agentic AI**), LangGraph, MCP, and n8n.
+
+---
+
+## 🗺️ 3-Agent Learning Roadmap
+
+```mermaid
+flowchart TD
+    A1["🔄 Agent 1: Local File & Log Detective (01-file-detective)<br/>- Real OS Read-Only Tools (list, grep, read lines)<br/>- Path-Traversal Security Sandboxing<br/>- Context Budgeting & Line Citations"]
+    A2["Agent 2: Self-Correcting SQLite Analyst (02-sql-analyst)<br/>- Live SQLite Schema Discovery<br/>- Deterministic Read-Only SQL Guardrails<br/>- Error-Driven Self-Correction Loops"]
+    A3["Agent 3: Stateful Memory & Planner Assistant (03-memory-planner)<br/>- Plan-and-Execute Architecture<br/>- Short-Term & Persistent Long-Term Memory<br/>- Risk-Tiered Human-in-the-Loop (HITL) Writes"]
+    A4["Next Phase: Agentic AI Systems<br/>- Multi-Agent Supervisor/Worker Workflows<br/>- Model Context Protocol (MCP) Servers<br/>- Self-Hosted n8n + Ollama Automations"]
+
+    A1 --> A2 --> A3 --> A4
+```
+
+---
+
+## 📂 Repository Structure
+
+Each agent lives in its own isolated TypeScript project folder inside this single repository:
+
+```text
+local-ai-agents/
+├── README.md
+├── docs/
+│   ├── 01-agent-anatomy-and-tool-sandboxing.md
+│   └── 02-file-detective-implementation-guide.md
+├── 01-file-detective/        # Agent 1 (Current)
+├── 02-sql-analyst/           # Agent 2 (Upcoming)
+└── 03-memory-planner/        # Agent 3 (Upcoming)
+```
+
+---
+
+## 📚 Technical Documentation Index
+
+1. [**01: Agent Anatomy, Real Tool Design & Security Sandboxing**](./docs/01-agent-anatomy-and-tool-sandboxing.md)
+   * The 4 core building blocks of any AI agent.
+   * Why tool contracts, bounded outputs, and instructional error messages matter.
+   * Preventing path-traversal vulnerabilities with `path.resolve()` containment checks.
+   * Local model sizing (`1B` vs `3B`/`7B`) for reliable tool calling.
+
+2. [**02: Building Agent 1 (`01-file-detective`) — Tools, Loop & Verification**](./docs/02-file-detective-implementation-guide.md)
+   * Clean separation between `tools.ts` (sandboxed filesystem hands) and `agent.ts` (runtime loop).
+   * Bounded context budgeting (`read_file_lines` 60-line cap, `search_in_files` 25-match cap).
+   * Verification tests: real failure diagnosis + path-traversal escape attempt.
+
+---
+
+## 🛠️ Core Stack
+
+* **Runtime:** Node.js v22+ with TypeScript (`tsx`)
+* **Local LLM Engine:** Ollama (`http://localhost:11434`)
+* **Recommended Local Models:** `qwen2.5:3b` or `qwen2.5:7b` (fallback: `llama3.2:1b`)
+
+---
+
+## 🚀 Running the Agents
+
+```bash
+# Agent 1: Local File & Log Detective
+cd 01-file-detective
+npx tsx src/agent.ts
+
+# Or pass a custom investigation goal (or test a path-traversal escape!):
+npx tsx src/agent.ts "Read ../../.gitignore and tell me what is inside it."
+```
