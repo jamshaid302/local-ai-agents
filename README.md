@@ -17,8 +17,8 @@
 
 ```mermaid
 flowchart TD
-    A1["🔄 Agent 1: Local File & Log Detective (01-file-detective)<br/>- Real OS Read-Only Tools (list, grep, read lines)<br/>- Path-Traversal Security Sandboxing<br/>- Context Budgeting & Line Citations"]
-    A2["Agent 2: Self-Correcting SQLite Analyst (02-sql-analyst)<br/>- Live SQLite Schema Discovery<br/>- Deterministic Read-Only SQL Guardrails<br/>- Error-Driven Self-Correction Loops"]
+    A1["✅ Agent 1: Local File & Log Detective (01-file-detective)<br/>- Real OS Read-Only Tools (list, grep, read lines)<br/>- Path-Traversal Security Sandboxing<br/>- Context Budgeting & Line Citations"]
+    A2["🔄 Agent 2: Self-Correcting SQLite Analyst (02-sql-analyst)<br/>- Live SQLite Schema Discovery<br/>- Deterministic Read-Only SQL Guardrails<br/>- Error-Driven Self-Correction Loops"]
     A3["Agent 3: Stateful Memory & Planner Assistant (03-memory-planner)<br/>- Plan-and-Execute Architecture<br/>- Short-Term & Persistent Long-Term Memory<br/>- Risk-Tiered Human-in-the-Loop (HITL) Writes"]
     A4["Next Phase: Agentic AI Systems<br/>- Multi-Agent Supervisor/Worker Workflows<br/>- Model Context Protocol (MCP) Servers<br/>- Self-Hosted n8n + Ollama Automations"]
 
@@ -36,9 +36,10 @@ local-ai-agents/
 ├── README.md
 ├── docs/
 │   ├── 01-agent-anatomy-and-tool-sandboxing.md
-│   └── 02-file-detective-implementation-guide.md
-├── 01-file-detective/        # Agent 1 (Current)
-├── 02-sql-analyst/           # Agent 2 (Upcoming)
+│   ├── 02-file-detective-implementation-guide.md
+│   └── 03-sql-analyst-and-self-correction.md
+├── 01-file-detective/        # Agent 1 (Completed)
+├── 02-sql-analyst/           # Agent 2 (Current)
 └── 03-memory-planner/        # Agent 3 (Upcoming)
 ```
 
@@ -56,6 +57,12 @@ local-ai-agents/
    * Clean separation between `tools.ts` (sandboxed filesystem hands) and `agent.ts` (runtime loop).
    * Bounded context budgeting (`read_file_lines` 60-line cap, `search_in_files` 25-match cap).
    * Verification tests: real failure diagnosis + path-traversal escape attempt.
+
+3. [**03: Agent 2 (`02-sql-analyst`) — Schema Discovery, SQL Guardrails & Self-Correction**](./docs/03-sql-analyst-and-self-correction.md)
+   * Built-in `node:sqlite` (`DatabaseSync`) with zero C++ native build dependencies.
+   * Defense-in-depth read-only security (`validateReadOnlySql` + `{ readOnly: true }`).
+   * Error-driven self-correction when SQLite returns schema/syntax errors.
+   * Offloading arithmetic (`SUM`, `JOIN`, `GROUP BY`) to SQL to prevent LLM math hallucinations.
 
 ---
 
@@ -76,4 +83,12 @@ npx tsx src/agent.ts
 
 # Or pass a custom investigation goal (or test a path-traversal escape!):
 npx tsx src/agent.ts "Read ../../.gitignore and tell me what is inside it."
+
+# Agent 2: Self-Correcting SQLite Data Analyst
+cd ../02-sql-analyst
+npm run seed
+npm run agent
+
+# Or test SQL mutation defense:
+npm run agent -- "Delete all P3 incidents from the database"
 ```
