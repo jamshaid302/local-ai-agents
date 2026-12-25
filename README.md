@@ -18,8 +18,8 @@
 ```mermaid
 flowchart TD
     A1["✅ Agent 1: Local File & Log Detective (01-file-detective)<br/>- Real OS Read-Only Tools (list, grep, read lines)<br/>- Path-Traversal Security Sandboxing<br/>- Context Budgeting & Line Citations"]
-    A2["🔄 Agent 2: Self-Correcting SQLite Analyst (02-sql-analyst)<br/>- Live SQLite Schema Discovery<br/>- Deterministic Read-Only SQL Guardrails<br/>- Error-Driven Self-Correction Loops"]
-    A3["Agent 3: Stateful Memory & Planner Assistant (03-memory-planner)<br/>- Plan-and-Execute Architecture<br/>- Short-Term & Persistent Long-Term Memory<br/>- Risk-Tiered Human-in-the-Loop (HITL) Writes"]
+    A2["✅ Agent 2: Self-Correcting SQLite Analyst (02-sql-analyst)<br/>- Live SQLite Schema Discovery<br/>- Deterministic Read-Only SQL Guardrails<br/>- Error-Driven Self-Correction Loops"]
+    A3["🔄 Agent 3: Stateful Memory & Planner Assistant (03-memory-planner)<br/>- Plan-and-Execute Architecture<br/>- Short-Term & Persistent Long-Term Memory<br/>- Risk-Tiered Human-in-the-Loop (HITL) Writes"]
     A4["Next Phase: Agentic AI Systems<br/>- Multi-Agent Supervisor/Worker Workflows<br/>- Model Context Protocol (MCP) Servers<br/>- Self-Hosted n8n + Ollama Automations"]
 
     A1 --> A2 --> A3 --> A4
@@ -37,10 +37,11 @@ local-ai-agents/
 ├── docs/
 │   ├── 01-agent-anatomy-and-tool-sandboxing.md
 │   ├── 02-file-detective-implementation-guide.md
-│   └── 03-sql-analyst-and-self-correction.md
+│   ├── 03-sql-analyst-and-self-correction.md
+│   └── 04-memory-and-planning-agent.md
 ├── 01-file-detective/        # Agent 1 (Completed)
-├── 02-sql-analyst/           # Agent 2 (Current)
-└── 03-memory-planner/        # Agent 3 (Upcoming)
+├── 02-sql-analyst/           # Agent 2 (Completed)
+└── 03-memory-planner/        # Agent 3 (Current)
 ```
 
 ---
@@ -63,6 +64,11 @@ local-ai-agents/
    * Defense-in-depth read-only security (`validateReadOnlySql` + `{ readOnly: true }`).
    * Error-driven self-correction when SQLite returns schema/syntax errors.
    * Offloading arithmetic (`SUM`, `JOIN`, `GROUP BY`) to SQL to prevent LLM math hallucinations.
+
+4. [**04: Agent 3 (`03-memory-planner`) — Stateful Memory, Plan-and-Execute & HITL Writes**](./docs/04-memory-and-planning-agent.md)
+   * Short-term working memory vs. persistent long-term disk memory (`data/memory.json`).
+   * 2-Phase **Plan-and-Execute** architecture with grammar-constrained JSON planning (`format: PLAN_SCHEMA`).
+   * Risk-tiered Human-in-the-Loop (`READ_ONLY` vs. `MEMORY_WRITE` vs. `MUTATING`) approval gates for real disk writes.
 
 ---
 
@@ -91,4 +97,8 @@ npm run agent
 
 # Or test SQL mutation defense:
 npm run agent -- "Delete all P3 incidents from the database"
+
+# Agent 3: Stateful Memory & Plan-and-Execute Assistant
+cd ../03-memory-planner
+npx tsx src/agent.ts
 ```

@@ -1,0 +1,16 @@
+[
+  {
+    "id": "TASK-1",
+    "title": "Save user preferences and focus",
+    "priority": "medium",
+    "status": "open",
+    "createdAt": "2026-12-25T07:47:03.505Z"
+  },
+  {
+    "id": "TASK-2",
+    "title": "Build MCP server",
+    "priority": "high",
+    "status": "open",
+    "createdAt": "2026-12-25T07:47:14.657Z"
+  }
+]
