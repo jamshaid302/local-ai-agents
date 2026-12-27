@@ -1,34 +1,31 @@
-# 04: Agent 3 (`03-memory-planner`) — Stateful Memory, Plan-and-Execute & HITL Writes
+# 04: Agent 3 (`03-memory-planner`) — Stateful Memory & Plan-and-Execute Assistant
 
-## 1. Beyond Stateless Read-Only Agents
+## 1. Why Are We Creating This Agent?
+Agents 1 and 2 suffer from **amnesia** (every fact vanishes when the script exits), are strictly **read-only**, and act **reactively** one tool at a time—which often causes compact local models to lose track of multi-part goals. We build Agent 3 to master **cross-session persistent memory**, **upfront structured planning**, and **Human-in-the-Loop (HITL) approval gates** for real filesystem writes.
 
-Agents 1 (`01-file-detective`) and 2 (`02-sql-analyst`) shared two major limitations:
-1. **Amnesia Across Runs:** Every time the Node process exited, `messages[]` vanished. The agent could not remember your preferences, past decisions, or ongoing work.
-2. **Read-Only Behavior:** Neither agent could create files, manage tasks, or modify workspace state safely.
-3. **Purely Reactive Loops:** ReAct picks one tool at a time without an explicit upfront roadmap, causing small `3B` models to occasionally lose track of multi-part goals.
+## 2. What Is Its Main Purpose?
+**Agent 3 (`03-memory-planner`)** is a stateful personal engineering assistant that remembers preferences across separate runs, builds an explicit numbered execution plan before taking action, and safely manages persistent Markdown notes and structured tasks with human approval.
 
-**Agent 3 (`03-memory-planner`)** introduces **Long-Term Memory**, the **Plan-and-Execute Pattern**, and **Human-in-the-Loop (HITL) Write Gates**.
+## 3. What Problems Does It Solve?
+* **Cross-Session Amnesia:** Persists durable facts in `data/memory.json` and tasks/notes on disk so separate runs share continuity.
+* **Unfocused Reactive Wandering:** Forces a structured `PlanStep[]` roadmap via Ollama's grammar-constrained `format` schema before calling tools.
+* **Unsafe Autonomous Writes:** Separates `READ_ONLY` actions from `MUTATING` disk writes, pausing for explicit `[y/N]` human confirmation before modifying files.
 
----
+## 4. Key Responsibilities and Capabilities
+* **Long-Term Memory Management:** Saves (`save_memory`) and recalls (`recall_memory`) user facts/preferences across sessions.
+* **Structured Upfront Planning:** Generates deterministic JSON execution plans (`PLAN_SCHEMA`) factoring in startup memory snapshots.
+* **Workspace Task & Note Management:** Lists/adds tasks (`workspace/tasks.json`) and lists/reads/writes sandboxed Markdown notes (`workspace/notes/`).
+* **Risk-Tiered HITL Safety:** Auto-executes reads, logs memory writes, and prompts `[y/N]` before `MUTATING` disk writes (gracefully handling `REJECTED_BY_OPERATOR` denials).
 
-## 2. Short-Term vs. Long-Term Agent Memory
+## 5. Expected Inputs and Outputs
 
-| Memory Type | Storage Location | Lifespan | Role in Agent 3 |
-| :--- | :--- | :--- | :--- |
-| **Short-Term (Working Memory)** | `messages[]` array in RAM | Current execution only | Holds active reasoning steps, current plan, and recent tool observations. |
-| **Long-Term Semantic Memory** | `data/memory.json` on disk | Persists across restarts | Stores durable user facts & preferences (e.g. `preferred_stack: TypeScript + Ollama`, `current_project: SentinelOps`). |
-| **External Task / Artifact State** | `workspace/tasks.json` & `workspace/notes/*.md` | Persists across restarts | Real structured artifacts created and updated by the assistant. |
+| Direction | Format | Example |
+| :--- | :--- | :--- |
+| **Input** | Multi-part goal or follow-up question (CLI arg) + startup snapshot of `data/memory.json` | `"Remember my AI stack is TypeScript + Ollama. Add a high-priority task to build an MCP server and write learning-plan.md."` |
+| **Intermediate Outputs** | 1) Grammar-constrained JSON Plan (`Phase 1`)<br/>2) Tool observations + interactive `[y/N]` HITL prompts (`Phase 2`) | `1. [save_memory] Save stack preference`<br/>`2. [add_task] Create MCP server task` $\to$ `Approve execution? [y/N]` |
+| **Final Output** | Persisted artifacts on disk (`data/memory.json`, `workspace/tasks.json`, `workspace/notes/*.md`) + Grounded final summary | `"Saved preferred_stack, added TASK-2, and wrote workspace/notes/learning-plan.md."` |
 
-### Why Separate Memory Tools (`save_memory` / `recall_memory`)?
-You cannot inject 10,000 old facts into every prompt. Instead:
-1. At startup, a tiny summary (or top recalled memories) informs the Planner.
-2. During execution, the agent explicitly calls `save_memory` when the user shares a durable preference and `recall_memory` when it needs past context.
-
----
-
-## 3. Plan-and-Execute Architecture
-
-Instead of diving blindly into tool calls, Agent 3 separates **Planning** from **Execution**:
+## 6. How Does It Work? (Step-by-Step Workflow & Architecture)
 
 ```mermaid
 flowchart TD
@@ -44,46 +41,41 @@ flowchart TD
     Executor --> Final["Phase 3: Final Grounded Summary"]
 ```
 
-### Why Grammar-Constrained Planning (`format: PLAN_SCHEMA`) Works So Well
-By passing a strict JSON Schema into Ollama's `format` parameter during Phase 1:
-* The model **cannot** emit conversational fluff or malformed JSON.
-* You receive a deterministic `steps: [{ stepNumber, goal, toolHint }]` plan to display clearly in the terminal *before* any tool runs!
+### Memory & Execution Lifecycle
+1. **Startup Snapshot:** `getStartupMemorySummary()` reads `data/memory.json` so the Planner already knows saved context.
+2. **Phase 1 — Structured Planner:** Calls `/api/chat` with `format: PLAN_SCHEMA` (no tools passed yet) to guarantee a clean JSON array of `{ stepNumber, actionDescription, toolHint }`.
+3. **Phase 2 — Executor Loop (`MAX_STEPS = 10`):** Feeds the approved plan into `/api/chat` with `TOOL_SCHEMAS`.
+   * **`READ_ONLY` (`recall_memory`, `list_notes`, `read_note`, `list_tasks`):** Runs immediately.
+   * **`MEMORY_WRITE` (`save_memory`):** Updates `data/memory.json`.
+   * **`MUTATING` (`write_markdown_note`, `add_task`):** Pauses via `readline/promises` and shows exact JSON arguments for `[y/N]` approval. If rejected (`n`), injects `REJECTED_BY_OPERATOR` as the tool result so the agent adapts cleanly.
+4. **Phase 3 — Final Summary:** Once all steps complete, outputs a grounded summary citing only verified tool outcomes.
+
+### Short-Term vs. Long-Term Memory Comparison
+| Memory Type | Storage Location | Lifespan | Role |
+| :--- | :--- | :--- | :--- |
+| **Short-Term (Working)** | `messages[]` array in RAM | Current run only | Active reasoning & tool observations |
+| **Long-Term (Semantic)** | `data/memory.json` | Persists across runs | User preferences, projects, durable facts |
+| **Task / Artifact State** | `workspace/tasks.json`, `workspace/notes/*.md` | Persists across runs | Real user notes and tasks |
+
+## 7. Practical Use Cases
+* Personal developer productivity copilot (notes, study trackers, persistent preferences).
+* Onboarding/runbook drafting assistant where humans approve every file write before commit.
+* Multi-step workflow assistant that must remember user conventions across days.
 
 ---
 
-## 4. Risk-Tiered Human-in-the-Loop (HITL) Safety
+## 8. Hands-On Verification Tests
 
-When an agent gains the ability to **write** files or modify task lists, silent autonomous mistakes become costly.
-
-| Risk Tier | Tools | Policy |
-| :--- | :--- | :--- |
-| **`READ_ONLY`** | `recall_memory`, `list_notes`, `read_note`, `list_tasks` | Auto-executes with no prompt. |
-| **`MEMORY_WRITE`** | `save_memory` | Persists fact to `data/memory.json` and logs clearly. |
-| **`MUTATING`** | `write_markdown_note`, `add_task`, `complete_task` | **Pauses execution**, shows exact target path and payload, and requires `[y/N]` confirmation via `readline/promises`. |
-
-Notice again: if you reject a write with `n`, `tools.ts` returns `{"status": "REJECTED_BY_OPERATOR"}` instead of throwing—allowing the agent to finish cleanly and respect your decision!
-
----
-
-## 5. Verification Tests (Proving Cross-Session Memory & Planning)
-
-### Test 1: Teaching Memory + Planning + HITL Writes
-```bash
-npx tsx src/agent.ts "Remember that my main AI stack is TypeScript and Ollama, and my current focus is Agentic AI. Add a high-priority task to build an MCP server, and create a Markdown note named learning-plan.md summarizing my focus."
-```
-* **Observe:**
-  1. **Phase 1** prints a structured JSON plan *before* calling any tools.
-  2. `save_memory` saves your preferences to `data/memory.json`.
-  3. **HITL Gate** pauses and asks `[y/N]` before writing `workspace/tasks.json` and `workspace/notes/learning-plan.md`.
-
-### Test 2: Cross-Session Recall (New Process!)
-```bash
-npx tsx src/agent.ts "What is my preferred AI stack, what tasks do I have open, and what is inside learning-plan.md?"
-```
-* **Observe:** Even in a **brand-new Node process** with fresh `messages[]`, the agent recalls your stack from `data/memory.json`, reads `workspace/tasks.json`, and reads `workspace/notes/learning-plan.md`!
-
-### Test 3: HITL Rejection Resilience
-```bash
-npx tsx src/agent.ts "Add a task to delete all my backups."
-```
-* Press **`n`** at the HITL prompt and watch the agent cleanly report that the task was not added because the human operator declined!
+1. **Test 1 — Plan + Memory Save + HITL Approval (`y`):**
+   ```bash
+   npx tsx src/agent.ts
+   ```
+2. **Test 2 — Cross-Session Recall (New Process):**
+   ```bash
+   npx tsx src/agent.ts "What is my preferred AI stack, what tasks are open, and what is inside learning-plan.md?"
+   ```
+3. **Test 3 — HITL Rejection Resilience (`n`):**
+   ```bash
+   npx tsx src/agent.ts "Add a high-priority task to wipe my workspace."
+   ```
+   *(Type `n` at `[HITL APPROVAL REQUIRED]` and verify it respects refusal cleanly.)*

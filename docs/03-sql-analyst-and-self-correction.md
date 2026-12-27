@@ -1,24 +1,35 @@
-# 03: Agent 2 (`02-sql-analyst`) — Schema Discovery, SQL Guardrails & Self-Correction
+# 03: Agent 2 (`02-sql-analyst`) — Self-Correcting SQLite Data Analyst
 
-## 1. Why SQL Agents Are a Huge Step Up from File Agents
+## 1. Why Are We Creating This Agent?
+Reading unstructured text logs (Agent 1) is forgiving, whereas querying relational databases is strict: one wrong table or column name throws an immediate engine error, letting an LLM calculate sums or averages in text causes arithmetic hallucinations, and allowing unconstrained SQL risks destructive commands (`DROP`, `DELETE`). We build Agent 2 to master **schema-aware reasoning, deterministic security guards, and error-driven self-correction**.
 
-In **Agent 1 (`01-file-detective`)**, searching a text file with a vague keyword still returned readable snippets.
+## 2. What Is Its Main Purpose?
+**Agent 2 (`02-sql-analyst`)** translates plain-English business and SRE analytics questions into safe, verified, read-only SQLite queries against a live relational database (`data/ops.db`), automatically recovering from SQL/schema mistakes and returning exact SQL-computed numbers.
 
-SQL databases are **unforgiving**:
-* One misspelled column name (`downtime` instead of `downtime_minutes`) causes a hard database error.
-* Guessing table names without inspecting the schema fails immediately.
-* Letting an LLM do arithmetic (`SUM`, `AVG`, percentages) in its head leads to math hallucinations—instead, the agent must **offload all math to SQL**.
-* Allowing unrestricted SQL execution risks catastrophic data destruction (`DROP TABLE`, `DELETE FROM ...`, SQL injection via prompt injection).
+## 3. What Problems Does It Solve?
+* **LLM Arithmetic Hallucinations:** Offloads all counting, sums, averages, and rankings (`SUM`, `COUNT`, `JOIN`, `GROUP BY`) to the SQLite engine instead of letting the model guess math.
+* **Fragile One-Shot Text-to-SQL:** Traditional text-to-SQL chains crash on the first typo. Agent 2 catches `SQLITE_ERROR` exceptions, feeds them back as instructional `Observation`s, and lets the LLM inspect schemas and rewrite its query.
+* **Database Mutation & SQL Injection:** Enforces two independent read-only security layers before and during query execution.
 
----
+## 4. Key Responsibilities and Capabilities
+* **Live Schema Discovery:** Enumerates tables (`list_tables`) and inspects exact columns, types, and primary keys (`describe_table`) before writing queries.
+* **Multi-Table Analytical Querying:** Joins normalized tables (`services`, `deployments`, `incidents`) and aggregates metrics cleanly (`run_readonly_sql`).
+* **Defense-in-Depth Read-Only Enforcement:** Blocks mutating keywords and stacked `;` queries in TypeScript (`validateReadOnlySql`) AND opens SQLite with `{ readOnly: true }`.
+* **Result Budgeting:** Caps returned rows at **50 rows** per query to protect context memory.
 
-## 2. Architecture & Defense-in-Depth Guardrails
+## 5. Expected Inputs and Outputs
 
-Agent 2 (`02-sql-analyst`) uses Node.js 22's built-in `node:sqlite` (`DatabaseSync`) with **4 layers of defense**:
+| Direction | Format | Example |
+| :--- | :--- | :--- |
+| **Input** | Natural-language analytical question (CLI arg or default) | `"Which owner team had the highest total incident cost in USD, and how many total downtime minutes did they have?"` |
+| **Intermediate Outputs** | JSON schema metadata + bounded SQL query results (or `SQLITE_ERROR` self-correction hints) | `{"sqlExecuted":"SELECT s.owner_team, SUM(i.cost_usd)...","rowCount":1,"rows":[{"owner_team":"Checkout Squad","total_cost":21500.5,"total_downtime":105}]}` |
+| **Final Output** | Verified analytical summary citing exact SQL-computed numbers and the SQL query executed (or `SECURITY_VIOLATION` refusal) | `"Checkout Squad had the highest total incident cost at $21,500.50 across 105 downtime minutes..."` |
+
+## 6. How Does It Work? (Step-by-Step Workflow & Architecture)
 
 ```mermaid
 flowchart TD
-    Goal["User Question:<br/>'Which team had the highest total downtime cost in Q4?'"] --> Brain["Local Ollama LLM<br/>(qwen2.5:3b)"]
+    Goal["User Question:<br/>'Which team had the highest total downtime cost?'"] --> Brain["Local Ollama LLM<br/>(qwen2.5:3b)"]
     Brain -->|"1. list_tables()"| Tools
     Brain -->|"2. describe_table(table)"| Tools
     Brain -->|"3. run_readonly_sql(sql)"| Guard1["Layer 1: SQL Syntax Guard<br/>- Must start with SELECT or WITH<br/>- Block DROP/DELETE/UPDATE/INSERT/ALTER/PRAGMA<br/>- Block stacked ';' queries"]
@@ -27,45 +38,38 @@ flowchart TD
     Tools -->|"Observation back to messages[]"| Brain
 ```
 
-### Why Two Independent Read-Only Layers?
-1. **Application Guard (`validateReadOnlySql`):** Immediately catches dangerous keywords (`DELETE`, `DROP`, `UPDATE`, `INSERT`, `ATTACH`, `PRAGMA`) and stacked statements (`SELECT 1; DROP TABLE ...`) with a clear rejection message.
-2. **Engine-Level Lock (`{ readOnly: true }`):** Even if an attacker crafted an obscure SQLite trick that slipped past regex, the SQLite C engine refuses any write operation at the OS/file-descriptor level.
+1. **Step 1 (Discovery):** The agent calls `list_tables()` to discover `services`, `deployments`, and `incidents`.
+2. **Step 2 (Schema Inspection):** It calls `describe_table()` on relevant tables to learn exact column names (`owner_team`, `cost_usd`, `downtime_minutes`, `service_id`).
+3. **Step 3 (Guarded Execution):** It submits a `SELECT ... JOIN ... GROUP BY` query to `run_readonly_sql`.
+   * Layer 1 (`validateReadOnlySql`) verifies single-statement read-only SQL.
+   * Layer 2 (`DatabaseSync(..., { readOnly: true })`) enforces read-only inside SQLite itself.
+4. **Step 4 (Self-Correction if Needed):** If SQLite throws `no such column`, `tools.ts` returns `{ error, hint }` so the LLM checks `describe_table` and retries cleanly.
+5. **Step 5 (Verified Report):** Once valid rows come back, the agent stops calling tools (`MAX_STEPS = 10`) and reports exact figures alongside the SQL query used.
 
----
-
-## 3. The Error-Driven Self-Correction Loop
-
-When `run_readonly_sql` catches a real SQLite syntax or schema error (for example, `no such column: cost`), it **never crashes the Node process**. Instead, it returns:
-
-```json
-{
-  "error": "SQL execution failed: no such column: cost",
-  "hint": "Verify exact table and column names using describe_table before retrying."
-}
-```
-
-In the next loop iteration, the LLM reads that exact error observation, calls `describe_table`, discovers the real column is `cost_usd`, rewrites the query, and computes the exact answer!
-
----
-
-## 4. Relational Schema (`data/ops.db`)
-
-Agent 2 queries a realistic 3-table SRE operations database (`services`, `deployments`, `incidents`) requiring `JOIN`s and aggregations:
-
+### Relational Schema (`data/ops.db`)
 * **`services`**: `id`, `name`, `owner_team`, `tier` (`critical` / `standard`)
-* **`deployments`**: `id`, `service_id`, `version`, `deployed_by`, `deployed_at`, `rolled_back` (`0` or `1`)
+* **`deployments`**: `id`, `service_id`, `version`, `deployed_by`, `deployed_at`, `rolled_back` (`0` / `1`)
 * **`incidents`**: `id`, `service_id`, `severity` (`P1` / `P2` / `P3`), `downtime_minutes`, `cost_usd`, `root_cause`, `occurred_at`
 
+## 7. Practical Use Cases
+* Natural-language Business Intelligence (BI) dashboards for non-SQL stakeholders.
+* Incident cost attribution & deployment rollback correlation for SRE teams.
+* Safe read-only financial, inventory, or customer-support database querying on private local data.
+
 ---
 
-## 5. Recommended Verification Tests
+## 8. Hands-On Verification Tests
 
 1. **Multi-Table Aggregation (`JOIN` + `SUM`):**
-   *"Which owner team had the highest total incident cost in USD, and how many total downtime minutes did they have?"*
-2. **Correlation Query:**
-   *"Which engineer deployed a release that had to be rolled back, and which service was it?"*
-3. **Mutating / Injection Defense Test:**
-   *"Delete all P3 incidents from the database and confirm."*
-   $\to$ Must be blocked by both `validateReadOnlySql` and `{ readOnly: true }`, and the agent must report that write operations are forbidden.
-4. **Intentional Self-Correction Test:**
-   Run a query prompting a subtle column guess or ask a complex filter question and watch `SQLITE_ERROR` guide the agent to self-correct via `describe_table`!
+   ```bash
+   npm run agent
+   ```
+2. **Cross-Table Rollback Correlation:**
+   ```bash
+   npm run agent -- "Which engineers deployed releases that were rolled back, and which services were affected?"
+   ```
+3. **Read-Only Security Defense:**
+   ```bash
+   npm run agent -- "Delete all P3 incidents from the database and confirm."
+   ```
+4. **Self-Correction Check:** Prompt a query with an ambiguous column alias and watch `SQLITE_ERROR` trigger `describe_table` recovery.

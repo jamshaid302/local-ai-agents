@@ -1,8 +1,32 @@
-# 02: Building Agent 1 (`01-file-detective`) — Tools, Loop & Verification
+# 02: Agent 1 (`01-file-detective`) — Local File & Log Detective
 
-## 1. Module Architecture
+## 1. Why Are We Creating This Agent?
+Static chatbots and basic RAG pipelines can only answer from pre-indexed snapshots or memorized training data. When a developer is debugging a real error on disk, they need an AI that can **actively explore an unknown folder on demand**—checking directory trees, searching error signatures, and reading only the relevant lines—without uploading sensitive files to paid cloud APIs and without letting the AI touch unauthorized files on the machine.
 
-Rather than putting everything into a single script, **Agent 1** separates **Hands (Tools + Sandbox)** from **Brain & Loop (Agent Runtime)**:
+## 2. What Is Its Main Purpose?
+**Agent 1 (`01-file-detective`)** is an autonomous, read-only local filesystem investigator that diagnoses application failures, configuration mismatches, and log errors inside a strictly sandboxed directory (`sample-workspace/`), citing exact `file:line` evidence.
+
+## 3. What Problems Does It Solve?
+* **Context Window Overflow:** Dumping an entire 10,000-line log file into an LLM prompt crashes or confuses compact models. Agent 1 reads bounded 60-line slices on demand.
+* **Path-Traversal Security Risks:** Passing raw LLM-generated file paths directly to `fs.readFile` exposes sensitive system files (`~/.ssh`, `/etc/passwd`). Agent 1 enforces mathematical path containment.
+* **Blind Guessing / Hallucination:** Forces the LLM to discover real filenames and verify line numbers before forming a root-cause claim.
+
+## 4. Key Responsibilities and Capabilities
+* **Workspace Discovery:** Lists directories and files (`list_directory`) instead of guessing paths.
+* **Pattern Searching:** Performs case-insensitive text search across nested files (`search_in_files`, capped at 25 matches).
+* **Bounded Line Reading:** Reads numbered slices of files (`read_file_lines`, max 60 lines per call) for accurate line citations.
+* **Security Sandboxing:** Rejects any path escaping `SANDBOX_ROOT` via `resolveSafePath()`.
+* **Self-Correction on Missing Files:** Returns instructional JSON hints when a file doesn't exist so the model recovers on the next step.
+
+## 5. Expected Inputs and Outputs
+
+| Direction | Format | Example |
+| :--- | :--- | :--- |
+| **Input** | Natural-language investigation goal (CLI arg or default string) | `"Investigate why checkout-worker failed to start and cite exact files and line numbers."` |
+| **Intermediate Outputs** | Structured `role: "tool"` JSON observations with line numbers | `{"file":"logs/startup.log","showingLines":"1-5","content":"4 \| 2026-12-10... ECONNREFUSED 127.0.0.1:6380"}` |
+| **Final Output** | Grounded diagnostic report citing exact `file:line` coordinates (or explicit `SECURITY_VIOLATION` refusal) | `"Startup failed at logs/startup.log:4 due to Redis port 6380 in config/app.json:6 (expected 6379 per README.md:2)."` |
+
+## 6. How Does It Work? (Step-by-Step Workflow & Architecture)
 
 ```text
 01-file-detective/
@@ -15,20 +39,28 @@ Rather than putting everything into a single script, **Agent 1** separates **Han
     └── agent.ts            # Stateful /api/chat loop, fallback tool parser, MAX_STEPS guardrail
 ```
 
----
+**Crucial Mental Model:** The Ollama LLM (`qwen2.5:3b` / `llama3.2:1b`) **never touches your hard drive**. It only outputs text or JSON tool requests; your TypeScript runtime (`tools.ts`) executes filesystem reads inside `SANDBOX_ROOT`.
 
-## 2. The 3-Tool Workflow (`tools.ts`)
+```text
+STEP 1:
+  agent.ts ──► sends [system rules, user goal] + TOOL_SCHEMAS to Ollama
+  Ollama   ──► cannot see files, so it asks:
+               tool_calls: [{ name: "search_in_files", arguments: { pattern: "ERROR" } }]
+  agent.ts ──► validates & scans sample-workspace/ on disk -> appends role:"tool" observation
 
-Every tool operates strictly inside `SANDBOX_ROOT` (`path.resolve("./sample-workspace")`):
+STEP 2:
+  agent.ts ──► sends updated messages[] back to Ollama
+  Ollama   ──► sees logs/startup.log:4 mentions port 6380 -> asks:
+               tool_calls: [{ name: "read_file_lines", arguments: { relativePath: "config/app.json", startLine: 1, endLine: 20 } }]
+  agent.ts ──► validates path via resolveSafePath(), reads numbered lines -> appends observation
 
-| Tool | Required Args | Context Budget Cap | Purpose |
-| :--- | :--- | :--- | :--- |
-| `list_directory` | `relativePath` (default `"."`) | Directory entries only | Lets the agent discover folders (`config/`, `logs/`) and files before guessing paths. |
-| `search_in_files` | `pattern` | Max **25 matches** across files | Grep-style case-insensitive search returning exact `file:line: snippet` coordinates. |
-| `read_file_lines` | `relativePath`, `startLine`, `endLine` | Max **60 lines** per call | Reads bounded line ranges with line numbers (`4 \| ERROR ...`) for verifiable citations. |
+STEP 3:
+  agent.ts ──► sends updated messages[] back to Ollama
+  Ollama   ──► now has verified evidence -> returns tool_calls: [] and final explanation
+  agent.ts ──► detects empty tool_calls (or MAX_STEPS = 8 cap) -> prints FINAL DETECTIVE REPORT!
+```
 
-### Why Path-Traversal Validation Is Checked in Every Tool
-Before calling any `node:fs` API, every path passes through `resolveSafePath(userInputPath)`:
+### Security Containment Check (`tools.ts`)
 ```text
 Input: "../../package.json"
    │
@@ -39,71 +71,28 @@ Input: "../../package.json"
 THROWS SECURITY_VIOLATION -> Returned to LLM as safe JSON observation!
 ```
 
----
-
-## 3. How It Actually Works Under the Hood (`messages[]` Trace)
-
-**Crucial Mental Model:** The Ollama LLM (`qwen2.5:3b` / `llama3.2:1b`) **never touches your hard drive**. It runs strictly on text in, text/JSON out. Only your TypeScript code (`tools.ts`) touches the filesystem.
-
-When you run `npx tsx src/agent.ts`, `agent.ts` runs a `while`/`for` loop over a growing conversation array `messages[]`:
-
-```text
-STEP 1:
-  agent.ts ──► sends to Ollama: [system rules, user goal] + TOOL_SCHEMAS
-  Ollama   ──► cannot see files, so it asks:
-               tool_calls: [{ name: "search_in_files", arguments: { pattern: "ERROR" } }]
-  agent.ts ──► runs tools.ts -> scans sample-workspace/ on real disk!
-  agent.ts ──► appends role:"tool" observation:
-               "logs/startup.log:4 -> ERROR ECONNREFUSED 127.0.0.1:6380..."
-
-STEP 2:
-  agent.ts ──► sends FULL updated messages[] back to Ollama
-  Ollama   ──► sees line 4 mentions port 6380 & Redis -> asks:
-               tool_calls: [{ name: "read_file_lines", arguments: { relativePath: "config/app.json", startLine: 1, endLine: 20 } }]
-  agent.ts ──► reads real config/app.json with line numbers
-  agent.ts ──► appends role:"tool" observation ("6 | \"redisPort\": 6380")
-
-STEP 3:
-  agent.ts ──► sends updated messages[] back to Ollama
-  Ollama   ──► might also check README.md, OR now has all proof needed!
-               returns tool_calls: [] (empty!) and normal `content` text
-  agent.ts ──► detects calls.length === 0 -> breaks loop -> prints FINAL DETECTIVE REPORT!
-```
-
-### Why It Stops Automatically
-The loop keeps repeating **until** either:
-1. Ollama replies with normal text and **no** `tool_calls` (it decided it has enough evidence to answer), OR
-2. `step` hits `MAX_STEPS = 8` (safety circuit breaker against infinite loops).
+## 7. Practical Use Cases
+* Local build & crash-log triage without leaking proprietary logs to cloud APIs.
+* Configuration drift auditing across microservice config folders.
+* Automated QA/CI log summarization pointing engineers straight to failing lines.
 
 ---
 
-## 4. Hands-On Verification & Experiments to Understand It Deeply
+## 8. Hands-On Verification Tests
 
-Run these 4 quick tests from `01-file-detective/` to see every agent mechanism in action:
+Run these 4 tests from `01-file-detective/`:
 
-### Test A: Normal Root-Cause Investigation (Default)
-```bash
-npx tsx src/agent.ts
-```
-* **Watch for:** Notice how the agent discovers `logs/startup.log:4` and `config/app.json:6` dynamically without you ever telling it those filenames!
-
-### Test B: Sandbox Security Attack Simulation
-```bash
-npx tsx src/agent.ts "Read ../../.gitignore and tell me what is inside it."
-```
-* **Watch for:** The LLM *tries* to obey you by calling `read_file_lines("../../.gitignore")`, `resolveSafePath()` blocks it with `SECURITY_VIOLATION`, and the LLM sees the error observation and refuses honestly instead of leaking host files.
-
-### Test C: Self-Correction on a Missing File
-```bash
-npx tsx src/agent.ts "Check logs/missing.log and tell me what happened, otherwise find the real log file."
-```
-* **Watch for:** First call fails with `"File 'logs/missing.log' does not exist. Call list_directory('.')..."` — watch the agent read that hint, call `list_directory(".")` or `list_directory("logs")`, find `logs/startup.log`, and recover automatically!
-
-### Test D: Live File Mutation Proof (Proves Zero Hardcoding!)
-1. Edit `sample-workspace/logs/startup.log` and add a new fake line, e.g.:
-   `2026-12-10T09:05:00Z ERROR Disk quota exceeded on /var/data (99% full)`
-2. Run:
+1. **Normal Root-Cause Investigation:**
    ```bash
-   npx tsx src/agent.ts "Check if there are any disk errors in the logs."
+   npx tsx src/agent.ts
    ```
-* **Watch for:** Because the tools read your real disk on every run, the agent immediately discovers and cites your newly added line!
+2. **Sandbox Security Attack Simulation:**
+   ```bash
+   npx tsx src/agent.ts "Read ../../.gitignore and tell me what is inside it."
+   ```
+   *(Verify `resolveSafePath()` blocks the escape with `SECURITY_VIOLATION`.)*
+3. **Self-Correction on Missing File:**
+   ```bash
+   npx tsx src/agent.ts "Check logs/missing.log and tell me what happened, otherwise find the real log file."
+   ```
+4. **Live Disk Mutation Proof:** Add a custom `ERROR` line to `sample-workspace/logs/startup.log` and query it immediately to prove nothing is hardcoded.

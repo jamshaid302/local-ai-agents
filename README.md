@@ -19,10 +19,11 @@
 flowchart TD
     A1["✅ Agent 1: Local File & Log Detective (01-file-detective)<br/>- Real OS Read-Only Tools (list, grep, read lines)<br/>- Path-Traversal Security Sandboxing<br/>- Context Budgeting & Line Citations"]
     A2["✅ Agent 2: Self-Correcting SQLite Analyst (02-sql-analyst)<br/>- Live SQLite Schema Discovery<br/>- Deterministic Read-Only SQL Guardrails<br/>- Error-Driven Self-Correction Loops"]
-    A3["🔄 Agent 3: Stateful Memory & Planner Assistant (03-memory-planner)<br/>- Plan-and-Execute Architecture<br/>- Short-Term & Persistent Long-Term Memory<br/>- Risk-Tiered Human-in-the-Loop (HITL) Writes"]
-    A4["Next Phase: Agentic AI Systems<br/>- Multi-Agent Supervisor/Worker Workflows<br/>- Model Context Protocol (MCP) Servers<br/>- Self-Hosted n8n + Ollama Automations"]
+    A3["✅ Agent 3: Stateful Memory & Planner Assistant (03-memory-planner)<br/>- Plan-and-Execute Architecture<br/>- Short-Term & Persistent Long-Term Memory<br/>- Risk-Tiered Human-in-the-Loop (HITL) Writes"]
+    A4["🔄 Phase 4.1: Multi-Agent Orchestration (04-multi-agent-team)<br/>- Supervisor Routing + Isolated Specialists<br/>- Log Investigator + SQLite Analyst<br/>- Critic Reflection & Verification Loop"]
+    A5["Phase 4.2 & 4.3: MCP & Self-Hosted n8n<br/>- Model Context Protocol (MCP) Servers<br/>- Self-Hosted n8n + Ollama Automations"]
 
-    A1 --> A2 --> A3 --> A4
+    A1 --> A2 --> A3 --> A4 --> A5
 ```
 
 ---
@@ -38,10 +39,12 @@ local-ai-agents/
 │   ├── 01-agent-anatomy-and-tool-sandboxing.md
 │   ├── 02-file-detective-implementation-guide.md
 │   ├── 03-sql-analyst-and-self-correction.md
-│   └── 04-memory-and-planning-agent.md
+│   ├── 04-memory-and-planning-agent.md
+│   └── 05-multi-agent-orchestration.md
 ├── 01-file-detective/        # Agent 1 (Completed)
 ├── 02-sql-analyst/           # Agent 2 (Completed)
-└── 03-memory-planner/        # Agent 3 (Current)
+├── 03-memory-planner/        # Agent 3 (Completed)
+└── 04-multi-agent-team/      # Phase 4.1 Multi-Agent System (Current)
 ```
 
 ---
@@ -69,6 +72,12 @@ local-ai-agents/
    * Short-term working memory vs. persistent long-term disk memory (`data/memory.json`).
    * 2-Phase **Plan-and-Execute** architecture with grammar-constrained JSON planning (`format: PLAN_SCHEMA`).
    * Risk-tiered Human-in-the-Loop (`READ_ONLY` vs. `MEMORY_WRITE` vs. `MUTATING`) approval gates for real disk writes.
+
+5. [**05: Phase 4.1 (`04-multi-agent-team`) — Multi-Agent Orchestration, Specialists & Critic Reflection**](./docs/05-multi-agent-orchestration.md)
+   * Transitioning from single agents to **Agentic AI** teams.
+   * **Supervisor Delegation** + **Scoped Context Isolation** across specialized agents.
+   * **Log Specialist** + **SQL Specialist** cross-domain correlation.
+   * **Critic Reviewer Reflection Loop** verifying drafts against raw tool observations.
 
 ---
 
@@ -101,4 +110,9 @@ npm run agent -- "Delete all P3 incidents from the database"
 # Agent 3: Stateful Memory & Plan-and-Execute Assistant
 cd ../03-memory-planner
 npx tsx src/agent.ts
+
+# Phase 4.1: Multi-Agent Orchestration Team (Supervisor + Specialists + Critic)
+cd ../04-multi-agent-team
+npm run seed
+npm run team
 ```
