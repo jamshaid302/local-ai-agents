@@ -1,0 +1,6 @@
+{
+  "service": "payments-api",
+  "version": "2.15.0",
+  "poolTimeoutMs": 300000,
+  "recommendedPoolTimeoutMs": 5000
+}
