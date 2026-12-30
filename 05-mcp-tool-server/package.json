@@ -1,0 +1,19 @@
+{
+  "name": "05-mcp-tool-server",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "seed": "tsx --experimental-sqlite src/seed.ts",
+    "server": "tsx --experimental-sqlite src/mcp-server.ts",
+    "agent": "tsx src/mcp-client-agent.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2"
+  }
+}

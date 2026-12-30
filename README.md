@@ -20,10 +20,11 @@ flowchart TD
     A1["✅ Agent 1: Local File & Log Detective (01-file-detective)<br/>- Real OS Read-Only Tools (list, grep, read lines)<br/>- Path-Traversal Security Sandboxing<br/>- Context Budgeting & Line Citations"]
     A2["✅ Agent 2: Self-Correcting SQLite Analyst (02-sql-analyst)<br/>- Live SQLite Schema Discovery<br/>- Deterministic Read-Only SQL Guardrails<br/>- Error-Driven Self-Correction Loops"]
     A3["✅ Agent 3: Stateful Memory & Planner Assistant (03-memory-planner)<br/>- Plan-and-Execute Architecture<br/>- Short-Term & Persistent Long-Term Memory<br/>- Risk-Tiered Human-in-the-Loop (HITL) Writes"]
-    A4["🔄 Phase 4.1: Multi-Agent Orchestration (04-multi-agent-team)<br/>- Supervisor Routing + Isolated Specialists<br/>- Log Investigator + SQLite Analyst<br/>- Critic Reflection & Verification Loop"]
-    A5["Phase 4.2 & 4.3: MCP & Self-Hosted n8n<br/>- Model Context Protocol (MCP) Servers<br/>- Self-Hosted n8n + Ollama Automations"]
+    A4["✅ Phase 4.1: Multi-Agent Orchestration (04-multi-agent-team)<br/>- Supervisor Routing + Isolated Specialists<br/>- Log Investigator + SQLite Analyst<br/>- Critic Reflection & Verification Loop"]
+    A5["🔄 Phase 4.2: Model Context Protocol (05-mcp-tool-server)<br/>- JSON-RPC 2.0 MCP Server over stdio<br/>- Dynamic Tool & Resource Discovery<br/>- Zero-Coupling MCP Client Agent (Ollama)"]
+    A6["Phase 4.3: Self-Hosted n8n + Ollama<br/>- Visual Trigger & Cron Workflows<br/>- Dockerized n8n + Local LLM Automations"]
 
-    A1 --> A2 --> A3 --> A4 --> A5
+    A1 --> A2 --> A3 --> A4 --> A5 --> A6
 ```
 
 ---
@@ -40,11 +41,13 @@ local-ai-agents/
 │   ├── 02-file-detective-implementation-guide.md
 │   ├── 03-sql-analyst-and-self-correction.md
 │   ├── 04-memory-and-planning-agent.md
-│   └── 05-multi-agent-orchestration.md
+│   ├── 05-multi-agent-orchestration.md
+│   └── 06-model-context-protocol-mcp.md
 ├── 01-file-detective/        # Agent 1 (Completed)
 ├── 02-sql-analyst/           # Agent 2 (Completed)
 ├── 03-memory-planner/        # Agent 3 (Completed)
-└── 04-multi-agent-team/      # Phase 4.1 Multi-Agent System (Current)
+├── 04-multi-agent-team/      # Phase 4.1 Multi-Agent System (Completed)
+└── 05-mcp-tool-server/       # Phase 4.2 MCP Server & Client (Current)
 ```
 
 ---
@@ -78,6 +81,11 @@ local-ai-agents/
    * **Supervisor Delegation** + **Scoped Context Isolation** across specialized agents.
    * **Log Specialist** + **SQL Specialist** cross-domain correlation.
    * **Critic Reviewer Reflection Loop** verifying drafts against raw tool observations.
+
+6. [**06: Phase 4.2 (`05-mcp-tool-server`) — Model Context Protocol (MCP) Server & Client**](./docs/06-model-context-protocol-mcp.md)
+   * Decoupling infrastructure tools from individual agent codebases via JSON-RPC 2.0 over `stdio`.
+   * Implementing `initialize`, `tools/list`, `tools/call`, `resources/list`, and `resources/read` from first principles.
+   * Dynamic runtime tool discovery inside an Ollama-powered MCP host agent.
 
 ---
 
@@ -115,4 +123,9 @@ npx tsx src/agent.ts
 cd ../04-multi-agent-team
 npm run seed
 npm run team
+
+# Phase 4.2: Model Context Protocol (MCP) Tool Server + Ollama Client Agent
+cd ../05-mcp-tool-server
+npm run seed
+npm run agent
 ```
